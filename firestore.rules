@@ -1,0 +1,81 @@
+﻿rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function estaAutenticado() {
+      return request.auth != null;
+    }
+
+    function esPropietario(uid) {
+      return estaAutenticado() && request.auth.uid == uid;
+    }
+
+    function observacionValida(data) {
+      return data.keys().hasAll([
+          'numeroMomento',
+          'momento',
+          'grupoOcupacional',
+          'accionRealizada',
+          'cumplio',
+          'establecimiento',
+          'servicioUpss',
+          'fechaHora',
+          'creadoEn'
+        ])
+        && data.numeroMomento is int
+        && data.numeroMomento >= 1
+        && data.numeroMomento <= 5
+        && data.momento is string
+        && data.momento.size() > 0
+        && data.grupoOcupacional is string
+        && data.grupoOcupacional.size() > 0
+        && data.accionRealizada is string
+        && data.accionRealizada.size() > 0
+        && data.cumplio is bool
+        && data.establecimiento is string
+        && data.establecimiento.size() > 0
+        && data.servicioUpss is string
+        && data.servicioUpss.size() > 0
+        && data.fechaHora is timestamp
+        && data.creadoEn is timestamp;
+    }
+
+    match /usuarios/{uid} {
+      allow read: if esPropietario(uid);
+      allow create, update: if esPropietario(uid)
+        && request.resource.data.establecimiento is string
+        && request.resource.data.establecimiento.size() > 0
+        && request.resource.data.servicioUpss is string
+        && request.resource.data.servicioUpss.size() > 0;
+      allow delete: if false;
+
+      match /observaciones/{observacionId} {
+        allow read: if esPropietario(uid);
+        allow create: if esPropietario(uid)
+          && observacionValida(request.resource.data)
+          && request.resource.data.creadoEn == request.time;
+        allow update: if esPropietario(uid)
+          && observacionValida(request.resource.data)
+          && request.resource.data.creadoEn == resource.data.creadoEn;
+        allow delete: if esPropietario(uid);
+      }
+
+      match /metas_momento/{momentoId} {
+        allow read: if esPropietario(uid);
+        allow create, update: if esPropietario(uid)
+          && request.resource.data.numero is int
+          && request.resource.data.numero >= 1
+          && request.resource.data.numero <= 5
+          && request.resource.data.nombreMomento is string
+          && request.resource.data.nombreMomento.size() > 0
+          && request.resource.data.cumplio is bool;
+        allow delete: if esPropietario(uid);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
